@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gesture Instrument</title>
+    <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="stage">
+        <div class="topbar">
+          <div>
+            <p class="eyebrow">Digital Image Processing Demo</p>
+            <h1>手势乐器演奏系统</h1>
+          </div>
+          <button id="audioStart" class="primary-button">启动声音</button>
+        </div>
+
+        <div class="camera-wrap">
+          <img id="cameraFeed" src="/video_feed" alt="Camera hand tracking preview" />
+          <div id="pianoOverlay" class="piano-camera-overlay" aria-hidden="true">
+            <div id="pianoWheelLayer" class="piano-wheel-layer"></div>
+            <div class="piano-guide">
+              <strong>识别说明</strong>
+              <span>音节：左侧圆盘 Do-Si</span>
+              <span>音高：右手 1低 2中 3高</span>
+            </div>
+          </div>
+          <div id="switchBanner" class="switch-banner"></div>
+          <div id="cameraMask" class="camera-mask">等待摄像头画面</div>
+        </div>
+
+        <div class="instrument-surface" id="instrumentSurface">
+          <div class="drum-board mode-panel active" data-panel="drums">
+            <button class="drum-cube snare" data-target="snare">
+              <span class="pixel-drum">SN</span>
+              <strong>Snare</strong>
+            </button>
+            <button class="drum-cube kick" data-target="kick">
+              <span class="pixel-drum">KD</span>
+              <strong>Kick</strong>
+            </button>
+            <button class="drum-cube hihat" data-target="hihat">
+              <span class="pixel-drum">HH</span>
+              <strong>Hi-Hat</strong>
+            </button>
+          </div>
+
+          <div class="piano-board mode-panel" data-panel="piano" id="pianoBoard"></div>
+
+          <div class="guitar-board mode-panel" data-panel="guitar">
+            <div class="guitar-root-panel">
+              <button data-root="C"><span>1</span><strong>C</strong></button>
+              <button data-root="D"><span>2</span><strong>D</strong></button>
+              <button data-root="E"><span>3</span><strong>E</strong></button>
+              <button data-root="F"><span>4</span><strong>F</strong></button>
+              <button data-root="G"><span>5</span><strong>G</strong></button>
+              <button data-root="A"><span>6</span><strong>A</strong></button>
+              <button data-root="B"><span>7</span><strong>B</strong></button>
+              <button data-root="Stop"><span>0</span><strong>Stop</strong></button>
+            </div>
+            <div class="guitar-quality-panel">
+              <div class="chord-wheel" id="chordWheel">
+                <span data-quality="Maj">Maj</span>
+                <span data-quality="7">7</span>
+                <span data-quality="Min7">m7</span>
+                <span data-quality="Maj7">M7</span>
+                <span data-quality="add9">add9</span>
+                <span data-quality="dim7">dim7</span>
+              </div>
+              <div class="chord-readout">
+                <span id="chordName">C</span>
+                <small id="transposeName">选中区域时持续发声</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="control-panel">
+        <div class="mode-card">
+          <p class="label">当前模式</p>
+          <strong id="modeTitle">Drums</strong>
+          <div class="mode-tabs">
+            <button data-mode="drums" class="selected">鼓</button>
+            <button data-mode="piano">钢琴</button>
+            <button data-mode="guitar">吉他</button>
+          </div>
+        </div>
+
+        <div class="volume-card">
+          <label for="volumeSlider">音量</label>
+          <input id="volumeSlider" type="range" min="0" max="100" value="75" />
+          <output id="volumeValue">75%</output>
+        </div>
+
+        <div class="status-grid">
+          <div>
+            <span>FPS</span>
+            <strong id="fpsValue">0</strong>
+          </div>
+          <div>
+            <span>双手</span>
+            <strong id="handsValue">0</strong>
+          </div>
+        </div>
+
+        <div class="gesture-list">
+          <p class="label">手势规则</p>
+          <p>张开手掌左右滑动切换乐器，切换提示保持 3 秒。</p>
+          <p>钢琴：左半屏用食指指向七扇区圆盘选择 Do Re Mi Fa So La Si，右半屏用 1/2/3 手势选择八度，识别时忽略拇指。</p>
+          <p>吉他：食指指向左侧数字选根音，指向右侧彩色圆盘选和弦性质；手指离开根音区域后停止发声。</p>
+          <p>退出：双手握拳保持约 2 秒，或在程序窗口按 q。</p>
+        </div>
+
+        <div id="eventLog" class="event-log"></div>
+      </aside>
+    </main>
+
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+  </body>
+</html>

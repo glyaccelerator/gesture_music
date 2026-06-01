@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+server.log
+server-error.log
+*.log
+models/*.task
+output/playwright/
+output/
+.playwright-cli/
+*.zip

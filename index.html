@@ -1,0 +1,453 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gesture Instrument Client</title>
+    <link rel="icon" href="static/favicon.svg" type="image/svg+xml" />
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: #101216;
+        color: #f4f7fb;
+        font-family: "Microsoft YaHei", "Segoe UI", Arial, sans-serif;
+      }
+      .shell {
+        width: min(1320px, 100%);
+        margin: 0 auto;
+        padding: 18px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 300px;
+        gap: 16px;
+      }
+      .topbar {
+        grid-column: 1 / -1;
+        display: flex;
+        justify-content: space-between;
+        gap: 14px;
+        align-items: center;
+      }
+      h1 { margin: 0; font-size: clamp(24px, 4vw, 44px); }
+      .hint { color: #aab5c5; margin: 4px 0 0; }
+      button {
+        border: 1px solid rgba(255,255,255,.16);
+        border-radius: 8px;
+        background: #252b33;
+        color: #f4f7fb;
+        padding: 10px 12px;
+        font: inherit;
+        cursor: pointer;
+      }
+      button.primary { background: #f3f6fa; color: #11151a; font-weight: 800; }
+      button.selected { border-color: #75d99c; background: rgba(117,217,156,.18); }
+      .stage {
+        position: relative;
+        aspect-ratio: 16 / 9;
+        background: #07090c;
+        border: 1px solid rgba(255,255,255,.14);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      video, canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transform: scaleX(-1);
+      }
+      video { opacity: 0; }
+      .banner, .camera-note {
+        position: absolute;
+        z-index: 4;
+        border-radius: 7px;
+        background: rgba(7,10,14,.72);
+        border: 1px solid rgba(255,255,255,.14);
+        padding: 8px 11px;
+        font-weight: 800;
+      }
+      .banner { left: 50%; top: 14px; transform: translateX(-50%); opacity: 0; transition: opacity .14s ease; }
+      .banner.visible { opacity: 1; }
+      .camera-note { right: 14px; bottom: 14px; color: #75d99c; }
+      .piano-wheel {
+        position: absolute;
+        z-index: 3;
+        left: 1%;
+        top: 28%;
+        width: 48%;
+        aspect-ratio: 1;
+        pointer-events: none;
+        filter: drop-shadow(0 0 16px rgba(0,0,0,.55));
+      }
+      .piano-guide {
+        position: absolute;
+        right: 14px;
+        top: 14px;
+        z-index: 3;
+        display: grid;
+        gap: 3px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        background: rgba(7,10,14,.72);
+        border: 1px solid rgba(255,255,255,.16);
+        font-size: 13px;
+      }
+      .hidden { display: none; }
+      .panel {
+        display: grid;
+        align-content: start;
+        gap: 12px;
+      }
+      .card {
+        border: 1px solid rgba(255,255,255,.14);
+        border-radius: 8px;
+        background: rgba(26,31,37,.92);
+        padding: 14px;
+      }
+      .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+      .status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .status-grid strong { display: block; font-size: 24px; }
+      .label { margin: 0 0 8px; color: #9ba5b5; font-size: 12px; text-transform: uppercase; }
+      input[type="range"] { width: 100%; }
+      .log { min-height: 54px; color: #b8c4d2; line-height: 1.45; }
+      @media (max-width: 900px) {
+        .shell { grid-template-columns: 1fr; padding: 12px; }
+        .topbar { align-items: stretch; flex-direction: column; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <div class="topbar">
+        <div>
+          <h1>手势乐器网页版</h1>
+          <p class="hint">每个人打开后使用自己的浏览器摄像头。</p>
+        </div>
+        <button id="startBtn" class="primary">启动摄像头和声音</button>
+      </div>
+
+      <section class="stage">
+        <video id="video" playsinline muted></video>
+        <canvas id="canvas"></canvas>
+        <div id="banner" class="banner"></div>
+        <div id="cameraNote" class="camera-note">等待摄像头权限</div>
+        <svg id="pianoWheel" class="piano-wheel hidden" viewBox="0 0 100 100"></svg>
+        <div id="pianoGuide" class="piano-guide hidden">
+          <strong>识别说明</strong>
+          <span>音节：左侧圆盘 Do-Si</span>
+          <span>音高：右手 1低 2中 3高</span>
+        </div>
+      </section>
+
+      <aside class="panel">
+        <div class="card">
+          <p class="label">当前模式</p>
+          <strong id="modeTitle">Drums</strong>
+          <div class="tabs">
+            <button data-mode="drums" class="selected">鼓</button>
+            <button data-mode="piano">钢琴</button>
+            <button data-mode="guitar">吉他</button>
+          </div>
+        </div>
+        <div class="card">
+          <label for="volume">音量</label>
+          <input id="volume" type="range" min="0" max="100" value="75" />
+          <output id="volumeText">75%</output>
+        </div>
+        <div class="status-grid">
+          <div class="card"><span>FPS</span><strong id="fps">0</strong></div>
+          <div class="card"><span>手</span><strong id="handsCount">0</strong></div>
+        </div>
+        <div class="card log" id="log">点击启动后允许摄像头权限。</div>
+      </aside>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script>
+      const els = {
+        start: document.querySelector("#startBtn"),
+        video: document.querySelector("#video"),
+        canvas: document.querySelector("#canvas"),
+        banner: document.querySelector("#banner"),
+        cameraNote: document.querySelector("#cameraNote"),
+        modeTitle: document.querySelector("#modeTitle"),
+        tabs: [...document.querySelectorAll("[data-mode]")],
+        volume: document.querySelector("#volume"),
+        volumeText: document.querySelector("#volumeText"),
+        fps: document.querySelector("#fps"),
+        handsCount: document.querySelector("#handsCount"),
+        log: document.querySelector("#log"),
+        pianoWheel: document.querySelector("#pianoWheel"),
+        pianoGuide: document.querySelector("#pianoGuide"),
+      };
+      const ctx = els.canvas.getContext("2d");
+      const modes = ["drums", "piano", "guitar"];
+      const modeTitles = { drums: "Drums", piano: "Piano", guitar: "Guitar" };
+      const solfege = ["Do", "Re", "Mi", "Fa", "So", "La", "Si"];
+      const noteNames = ["C", "D", "E", "F", "G", "A", "B"];
+      const drums = [
+        { id: "snare", name: "Snare", rect: [0.07, 0.14, 0.24, 0.23], hitY: 0.255, color: "#1f73ff" },
+        { id: "kick", name: "Kick", rect: [0.07, 0.42, 0.26, 0.28], hitY: 0.56, color: "#ff3f25" },
+        { id: "hihat", name: "Hi-Hat", rect: [0.69, 0.26, 0.25, 0.25], hitY: 0.385, color: "#74dcc9" },
+      ];
+      const guitarRoots = [
+        ["C", [0.05, 0.12, 0.18, 0.15]], ["D", [0.25, 0.12, 0.18, 0.15]],
+        ["E", [0.05, 0.30, 0.18, 0.15]], ["F", [0.25, 0.30, 0.18, 0.15]],
+        ["G", [0.05, 0.48, 0.18, 0.15]], ["A", [0.25, 0.48, 0.18, 0.15]],
+        ["B", [0.05, 0.66, 0.18, 0.15]], ["Stop", [0.25, 0.66, 0.18, 0.15]],
+      ];
+      const qualities = [
+        ["Maj", [0, 4, 7]], ["7", [0, 4, 7, 10]], ["Min7", [0, 3, 7, 10]],
+        ["Maj7", [0, 4, 7, 11]], ["add9", [0, 4, 7, 14]], ["dim7", [0, 3, 6, 9]],
+      ];
+      let mode = "drums";
+      let audioCtx = null;
+      let master = null;
+      let sustainKey = "";
+      let sustainNodes = [];
+      let lastFrame = performance.now();
+      let prevTips = {};
+      let currentRoot = "C";
+      let currentQuality = "Maj";
+
+      function startAudio() {
+        if (!audioCtx) {
+          audioCtx = new AudioContext();
+          master = audioCtx.createGain();
+          master.gain.value = Number(els.volume.value) / 100;
+          master.connect(audioCtx.destination);
+        }
+        if (audioCtx.state === "suspended") audioCtx.resume();
+      }
+      function noteToFreq(note) {
+        const names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+        const m = note.match(/^([A-G]#?)(-?\d+)$/);
+        const midi = (Number(m[2]) + 1) * 12 + names.indexOf(m[1]);
+        return 440 * 2 ** ((midi - 69) / 12);
+      }
+      function midiToNote(midi) {
+        const names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+        return `${names[midi % 12]}${Math.floor(midi / 12) - 1}`;
+      }
+      function noteToMidi(note) {
+        const names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+        const m = note.match(/^([A-G]#?)(-?\d+)$/);
+        return (Number(m[2]) + 1) * 12 + names.indexOf(m[1]);
+      }
+      function startSustain(notes, key, timbre = "piano") {
+        if (!audioCtx || sustainKey === key || !notes.length) return;
+        stopSustain();
+        const now = audioCtx.currentTime;
+        sustainKey = key;
+        sustainNodes = notes.map((note, i) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          const filter = audioCtx.createBiquadFilter();
+          osc.type = timbre === "guitar" ? "triangle" : "sine";
+          osc.frequency.value = noteToFreq(note);
+          osc.detune.value = timbre === "guitar" ? (i % 2 ? 4 : -4) : 0;
+          filter.type = "lowpass";
+          filter.frequency.value = timbre === "guitar" ? 1450 : 3200;
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(timbre === "guitar" ? 0.05 : 0.10, now + 0.04);
+          osc.connect(filter); filter.connect(gain); gain.connect(master); osc.start(now);
+          return { osc, gain };
+        });
+      }
+      function stopSustain() {
+        if (!audioCtx || !sustainNodes.length) { sustainKey = ""; return; }
+        const now = audioCtx.currentTime;
+        sustainNodes.forEach(({ osc, gain }) => {
+          gain.gain.cancelScheduledValues(now);
+          gain.gain.setTargetAtTime(0.0001, now, 0.05);
+          osc.stop(now + 0.18);
+        });
+        sustainNodes = [];
+        sustainKey = "";
+      }
+      function drum(target) {
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        if (target === "kick") {
+          const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+          osc.type = "sine"; osc.frequency.setValueAtTime(130, now); osc.frequency.exponentialRampToValueAtTime(42, now + 0.22);
+          gain.gain.setValueAtTime(0.65, now); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+          osc.connect(gain); gain.connect(master); osc.start(now); osc.stop(now + 0.3); return;
+        }
+        const dur = target === "hihat" ? 0.08 : 0.16;
+        const buffer = audioCtx.createBuffer(1, audioCtx.sampleRate * dur, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp((-i / data.length) * 7);
+        const source = audioCtx.createBufferSource(), filter = audioCtx.createBiquadFilter(), gain = audioCtx.createGain();
+        source.buffer = buffer; filter.type = target === "hihat" ? "highpass" : "bandpass"; filter.frequency.value = target === "hihat" ? 6200 : 1800; gain.gain.value = target === "hihat" ? 0.28 : 0.48;
+        source.connect(filter); filter.connect(gain); gain.connect(master); source.start(now);
+      }
+      function fingerStates(lm) {
+        return {
+          index: lm[8].y < lm[6].y - 0.018,
+          middle: lm[12].y < lm[10].y - 0.018,
+          ring: lm[16].y < lm[14].y - 0.018,
+          pinky: lm[20].y < lm[18].y - 0.018,
+        };
+      }
+      function octaveDigit(lm) {
+        const f = fingerStates(lm);
+        if (f.pinky || !f.index) return null;
+        if (!f.middle && !f.ring) return 1;
+        if (f.middle && !f.ring) return 2;
+        if (f.middle && f.ring) return 3;
+        return null;
+      }
+      function pointInRect(p, r) { return p.x >= r[0] && p.x <= r[0] + r[2] && p.y >= r[1] && p.y <= r[1] + r[3]; }
+      function pianoDegree(p) {
+        const cx = 0.25, cy = 0.52, radius = 0.24;
+        const dx = p.x - cx, dy = p.y - cy;
+        if (Math.hypot(dx, dy) > radius) return null;
+        const angle = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+        const size = 360 / 7;
+        return Math.floor(((angle - (270 - size / 2) + 360) % 360) / size) + 1;
+      }
+      function guitarQuality(p) {
+        const cx = 0.74, cy = 0.48, radius = 0.20;
+        const dx = p.x - cx, dy = p.y - cy;
+        if (Math.hypot(dx, dy) > radius * 1.15) return null;
+        return qualities[Math.floor((((Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360) + 30) % 360 / 60)][0];
+      }
+      function guitarNotes(root, quality) {
+        const intervals = (qualities.find((q) => q[0] === quality) || qualities[0])[1];
+        const base = noteToMidi(`${root}3`);
+        return intervals.map((n) => midiToNote(base + n));
+      }
+      function setMode(next) {
+        mode = next;
+        els.modeTitle.textContent = modeTitles[mode];
+        els.tabs.forEach((tab) => tab.classList.toggle("selected", tab.dataset.mode === mode));
+        els.pianoWheel.classList.toggle("hidden", mode !== "piano");
+        els.pianoGuide.classList.toggle("hidden", mode !== "piano");
+        stopSustain();
+      }
+      function drawRect(r, color, label) {
+        const w = els.canvas.width, h = els.canvas.height;
+        ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.strokeRect(r[0] * w, r[1] * h, r[2] * w, r[3] * h);
+        ctx.fillStyle = color; ctx.font = "24px Microsoft YaHei"; ctx.fillText(label, r[0] * w + 12, r[1] * h + 32);
+      }
+      function drawPianoWheel(selected) {
+        els.pianoWheel.innerHTML = "";
+        const sectorSize = 360 / 7;
+        for (let i = 0; i < 7; i++) {
+          const start = -90 - sectorSize / 2 + i * sectorSize;
+          const end = start + sectorSize;
+          const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          path.setAttribute("d", sectorPath(50, 50, 47, start, end));
+          path.setAttribute("fill", selected === i + 1 ? "rgba(112,214,154,.48)" : (i % 2 ? "rgba(16,20,26,.36)" : "rgba(112,214,154,.15)"));
+          path.setAttribute("stroke", selected === i + 1 ? "#fff" : "rgba(112,214,154,.78)");
+          path.setAttribute("stroke-width", selected === i + 1 ? "2.4" : "1.5");
+          els.pianoWheel.appendChild(path);
+          const label = polarPoint(50, 50, 30, start + sectorSize / 2);
+          const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+          text.setAttribute("x", label.x); text.setAttribute("y", label.y);
+          text.setAttribute("text-anchor", "middle"); text.setAttribute("dominant-baseline", "middle");
+          text.setAttribute("fill", "#f3fff7"); text.setAttribute("font-size", selected === i + 1 ? "10" : "8"); text.setAttribute("font-weight", "900");
+          text.textContent = solfege[i]; els.pianoWheel.appendChild(text);
+        }
+      }
+      function polarPoint(cx, cy, radius, degrees) {
+        const rad = degrees * Math.PI / 180;
+        return { x: cx + radius * Math.cos(rad), y: cy + radius * Math.sin(rad) };
+      }
+      function sectorPath(cx, cy, radius, start, end) {
+        const a = polarPoint(cx, cy, radius, start), b = polarPoint(cx, cy, radius, end);
+        return `M ${cx} ${cy} L ${a.x} ${a.y} A ${radius} ${radius} 0 0 1 ${b.x} ${b.y} Z`;
+      }
+      function onResults(results) {
+        const now = performance.now();
+        els.fps.textContent = Math.round(1000 / Math.max(1, now - lastFrame));
+        lastFrame = now;
+        els.canvas.width = els.video.videoWidth || 960;
+        els.canvas.height = els.video.videoHeight || 540;
+        ctx.save();
+        ctx.clearRect(0, 0, els.canvas.width, els.canvas.height);
+        ctx.scale(-1, 1);
+        ctx.drawImage(results.image, -els.canvas.width, 0, els.canvas.width, els.canvas.height);
+        ctx.restore();
+        const hands = results.multiHandLandmarks || [];
+        els.handsCount.textContent = hands.length;
+        hands.forEach((lm) => {
+          drawConnectors(ctx, lm, HAND_CONNECTIONS, { color: "#70eba8", lineWidth: 2 });
+          drawLandmarks(ctx, lm, { color: "#fff", lineWidth: 1, radius: 3 });
+        });
+        let selectedDegree = null;
+        if (mode === "drums") {
+          drums.forEach((z) => drawRect(z.rect, z.color, z.name));
+          hands.forEach((lm, hi) => ["8", "12"].forEach((tipId) => {
+            const tip = lm[Number(tipId)];
+            const key = `${hi}:${tipId}`;
+            const prev = prevTips[key];
+            if (prev) drums.forEach((z) => {
+              if (prev.y < z.hitY && tip.y >= z.hitY && tip.x >= z.rect[0] && tip.x <= z.rect[0] + z.rect[2]) {
+                drum(z.id); els.log.textContent = `${z.name}`;
+              }
+            });
+            prevTips[key] = { x: tip.x, y: tip.y };
+          }));
+          stopSustain();
+        }
+        if (mode === "piano") {
+          let octave = null;
+          hands.forEach((lm) => {
+            const tip = lm[8];
+            if (tip.x < 0.5) selectedDegree = pianoDegree(tip);
+            else octave = octaveDigit(lm) || octave;
+          });
+          drawPianoWheel(selectedDegree);
+          if (selectedDegree && octave) {
+            const note = `${noteNames[selectedDegree - 1]}${octave + 2}`;
+            startSustain([note], `piano:${note}`, "piano");
+            els.log.textContent = `${solfege[selectedDegree - 1]} / ${note}`;
+          } else stopSustain();
+        }
+        if (mode === "guitar") {
+          guitarRoots.forEach(([root, rect]) => drawRect(rect, root === currentRoot ? "#7de0a3" : "#9fb2ca", root));
+          hands.forEach((lm) => {
+            const tip = lm[8];
+            guitarRoots.forEach(([root, rect]) => { if (pointInRect(tip, rect)) currentRoot = root; });
+            currentQuality = guitarQuality(tip) || currentQuality;
+          });
+          if (currentRoot === "Stop") stopSustain();
+          else {
+            const notes = guitarNotes(currentRoot, currentQuality);
+            startSustain(notes, `guitar:${currentRoot}:${currentQuality}`, "guitar");
+            els.log.textContent = `${currentRoot}${currentQuality === "Maj" ? "" : currentQuality}`;
+          }
+        }
+      }
+      els.start.addEventListener("click", async () => {
+        startAudio();
+        const hands = new Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
+        hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.65, minTrackingConfidence: 0.55 });
+        hands.onResults(onResults);
+        const camera = new Camera(els.video, {
+          onFrame: async () => hands.send({ image: els.video }),
+          width: 960,
+          height: 540,
+        });
+        await camera.start();
+        els.cameraNote.textContent = "本机摄像头识别中";
+        els.start.textContent = "已启动";
+        els.log.textContent = "已使用当前设备摄像头";
+      });
+      els.tabs.forEach((tab) => tab.addEventListener("click", () => setMode(tab.dataset.mode)));
+      els.volume.addEventListener("input", () => {
+        els.volumeText.textContent = `${els.volume.value}%`;
+        if (master) master.gain.setTargetAtTime(Number(els.volume.value) / 100, audioCtx.currentTime, 0.02);
+      });
+      setMode("drums");
+      drawPianoWheel(null);
+    </script>
+  </body>
+</html>
+
