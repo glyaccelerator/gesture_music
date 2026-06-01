@@ -31,6 +31,17 @@ http://127.0.0.1:5000
 
 进入页面后点击“启动声音”。浏览器一般要求用户先点击页面，Web Audio 才能播放声音。
 
+## 部署给别人使用
+
+项目根目录包含 Python/OpenCV 后端，不能直接作为 Vercel 的 Python 项目部署，否则会因为依赖过大导致构建失败。分享给别人使用时部署纯前端版本：
+
+- Vercel / Netlify / Cloudflare Pages 的项目根目录选择 `site`。
+- Framework Preset 选择 `Other` 或静态站点。
+- Build Command 留空。
+- Output Directory 留空或保持默认。
+
+部署成功后得到的 HTTPS 地址可以直接发给别人。别人打开网页后会由自己的浏览器请求摄像头权限，识别和声音都在对方电脑本地运行。
+
 ## 运行纯 Python 版
 
 ```powershell
